@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {createHash, randomUUID, X509Certificate} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {join, resolve} from 'node:path';
@@ -104,6 +105,14 @@ try {
     assert.equal((await request(account.page, '/bff/session')).status, 401);
   }
   result('both_sessions_revoked_after_logout');
+
+  execFileSync(process.execPath, ['scripts/local-owner-email.mjs', 'pilot-owner@example.test', state], {stdio: 'pipe'});
+  const emailLogin = await login('pilot-owner@example.test', credentials.WH_LOCAL_OWNER_PASSWORD);
+  const emailMe = await request(emailLogin.page, '/bff/api/v1/me');
+  assert.equal(emailMe.body.subject, ownerMe.body.subject);
+  assert.equal(emailMe.body.workspaces.find(w => w.id === workspaceId)?.role, 'OWNER');
+  assert.equal((await request(emailLogin.page, decisionPath)).body.id, decisionId);
+  result('owner_email_sign_in_preserves_subject_workspace_and_decision');
 } finally {
   await Promise.all(browsers.map(browser => browser.close()));
 }
