@@ -70,6 +70,25 @@ jobs:
           WH_C2_SERVER_BIN: /usr/lib/postgresql/16/bin
           WH_C2_LOG_DIR: ${{ runner.temp }}/whitehat-legacy-cutover
         run: bash scripts/test_legacy_cutover.sh "$GITHUB_WORKSPACE"
+      - name: Build and verify the standalone web release
+        env:
+          WH_C2_SERVER_BIN: /usr/lib/postgresql/16/bin
+        run: |
+          bash deploy/self-hosted/build.sh
+          mkdir -p build/release
+          archive="white-hat-web-linux-$(uname -m).tar.gz"
+          tar -C build -czf "build/release/$archive" self-hosted
+          (cd build/release && sha256sum "$archive" > SHA256SUMS && sha256sum -c SHA256SUMS)
+          extracted="$(mktemp -d)"
+          trap 'rm -rf -- "$extracted"' EXIT
+          tar -xzf "build/release/$archive" -C "$extracted"
+          bash scripts/test_self_hosted_runtime.sh "$extracted/self-hosted"
+      - name: Publish the verified standalone web package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: white-hat-web-self-hosted-linux
+          if-no-files-found: error
+          path: build/release/
       - name: Preserve test receipts
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

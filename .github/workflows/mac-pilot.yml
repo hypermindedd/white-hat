@@ -1,0 +1,84 @@
+name: White Hat Apple Silicon pilot
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: whitehat-mac-pilot-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+jobs:
+  mac-pilot:
+    runs-on: macos-15
+    timeout-minutes: 22
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Verify pilot prerequisites
+        run: |
+          test "$(uname -m)" = arm64
+          brew list --versions postgresql@16 || brew install postgresql@16
+          npm install --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/wh-pilot-browser" 'playwright@1.56.1'
+          "$RUNNER_TEMP/wh-pilot-browser/node_modules/.bin/playwright" install chromium
+      - name: Build the pilot archive from the reviewed tree
+        run: |
+          bash deploy/self-hosted/build.sh
+          bash deploy/self-hosted/build-idp.sh
+          staging="$RUNNER_TEMP/wh-pilot-stage"
+          mkdir -p "$staging" build/mac-release
+          git archive --prefix=white-hat-mac-pilot/ HEAD | tar -xf - -C "$staging"
+          mkdir -p "$staging/white-hat-mac-pilot/build"
+          cp -R build/self-hosted "$staging/white-hat-mac-pilot/build/"
+          tar -C "$staging" -czf build/mac-release/white-hat-mac-pilot-arm64.tar.gz white-hat-mac-pilot
+          (cd build/mac-release && shasum -a 256 white-hat-mac-pilot-arm64.tar.gz > SHA256SUMS && shasum -a 256 -c SHA256SUMS)
+      - name: Accept the extracted pilot with real Keycloak and PostgreSQL
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          extracted="$(mktemp -d)"
+          tar -xzf build/mac-release/white-hat-mac-pilot-arm64.tar.gz -C "$extracted"
+          export WH_LOCAL_KEYCLOAK_HOME="$GITHUB_WORKSPACE/build/whitehat-idp"
+          export WH_LOCAL_PG_BIN="$(brew --prefix postgresql@16)/bin"
+          export WH_PLAYWRIGHT_MODULE="$RUNNER_TEMP/wh-pilot-browser/package.json"
+          mkdir -p build/mac-acceptance
+          receipts="$GITHUB_WORKSPACE/build/mac-acceptance"
+          cd "$extracted/white-hat-mac-pilot"
+          bash scripts/local-staging-macos.sh > "$receipts/start.log" 2>&1 &
+          launcher=$!
+          stop() {
+            kill -TERM "$launcher" 2>/dev/null || true
+            wait "$launcher" 2>/dev/null || true
+          }
+          trap stop EXIT
+          for ((attempt=0; attempt<240; attempt++)); do
+            if grep -q '^WHITEHAT_LOCAL_READY' "$receipts/start.log"; then break; fi
+            if ! kill -0 "$launcher" 2>/dev/null; then cat "$receipts/start.log"; exit 1; fi
+            sleep 1
+          done
+          grep '^WHITEHAT_LOCAL_READY' "$receipts/start.log"
+          node scripts/test-local-staging.mjs | tee "$receipts/browser.jsonl"
+          ids=$(node -e 'const row=require("node:fs").readFileSync(process.argv[1],"utf8").trim().split("\n").map(JSON.parse).find(item=>item.check==="owner_support_isolation_and_reload"); console.log(row.workspaceId+" "+row.decisionId)' "$receipts/browser.jsonl")
+          read -r workspace decision <<< "$ids"
+          bash scripts/test-local-restore.sh "$workspace" "$decision" | tee "$receipts/restore.log"
+      - name: Publish the accepted Apple Silicon pilot
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: white-hat-mac-pilot-arm64
+          if-no-files-found: error
+          path: build/mac-release/
+      - name: Preserve synthetic acceptance receipts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: white-hat-mac-pilot-receipts
+          path: build/mac-acceptance/
