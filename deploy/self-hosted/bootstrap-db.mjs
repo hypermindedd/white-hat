@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 
 const host = required('PGHOST');
@@ -37,7 +38,7 @@ async function ensureRole(db, { user, password }) {
 
 try {
   await withDb(required('PGDATABASE'), accounts.admin, async db => {
-    await db.query("SELECT pg_advisory_lock(hashtext('whitehat-railway-staging-bootstrap'))");
+    await db.query("SELECT pg_advisory_lock(hashtext('whitehat-database-bootstrap'))");
     for (const account of [accounts.migration, accounts.api, accounts.web, accounts.idp]) await ensureRole(db, account);
     for (const [database, owner, runtime] of [
       ['whitehat_api', accounts.migration, accounts.api],
@@ -49,7 +50,7 @@ try {
       await db.query(`REVOKE CONNECT, TEMPORARY ON DATABASE "${database}" FROM PUBLIC`);
       await db.query(`GRANT CONNECT ON DATABASE "${database}" TO "${runtime.user}"`);
     }
-    const migration = spawnSync('bash', [new URL('../api/bin/api', import.meta.url).pathname, '--migrate'], {
+    const migration = spawnSync('bash', [fileURLToPath(new URL('../api/bin/api', import.meta.url)), '--migrate'], {
       stdio: 'ignore',
       env: { PATH: process.env.PATH, JAVA_HOME: process.env.JAVA_HOME,
         WH_DATABASE_URL: `jdbc:postgresql://${host}:${port}/whitehat_api`,

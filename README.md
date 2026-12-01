@@ -7,6 +7,8 @@ Your second mind to find errors and bugs and helps to fix it
 
 White Hat نام مخزن انتخاب‌شده برای این پروژه است؛ هویت محصول در اسناد مرجع همچنان SECOND MIND است. نام مخزن به معنی تغییر دامنه به محصول امنیت سایبری یا تغییر رسمی برند نیست.
 
+برای ساخت و پذیرش نسخهٔ قابل استقرار، [راهنمای انتشار مستقل وب](docs/handoffs/SELF-HOSTED-RELEASE-FA.md) را ببینید.
+
 ## اعضا از اینجا شروع کنند
 
 1. [چشم‌انداز و وعده محصول](docs/VISION-FA.md)
