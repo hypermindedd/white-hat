@@ -84,7 +84,7 @@ jobs:
           tar -xzf "build/release/$archive" -C "$extracted"
           bash scripts/test_self_hosted_runtime.sh "$extracted/self-hosted"
       - name: Publish the verified standalone web package
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b6886f43607fa02
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: white-hat-web-self-hosted-linux
           if-no-files-found: error
