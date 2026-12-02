@@ -128,7 +128,7 @@ api_pid=$!
 await_ready "$api_pid" api "$api_origin/api/v1/ready"
 
 env -i "${base_env[@]}" NODE_EXTRA_CA_CERTS="$state/ca.crt" WH_LOCAL_STATE="$state" WH_WEB_ORIGIN="$web_origin" \
-  WH_API_BASE="$api_origin" WH_OIDC_ISSUER="$issuer" WH_OIDC_CLIENT_ID=whitehat-web WH_ACCOUNT_CONSOLE_URL="$issuer/account/" \
+  WH_API_BASE="$api_origin" WH_OIDC_ISSUER="$issuer" WH_OIDC_CLIENT_ID=whitehat-web WH_KEYCLOAK_PASSWORD_ACTION=1 \
   WH_WEB_SESSION_DATABASE_URL="postgresql://wh_sessions:$WH_SESSION_PASSWORD@127.0.0.1:$pg_port/whitehat_sessions" \
   WH_WEB_SESSION_KEYS="$WH_WEB_SESSION_KEYS" "$runtime/bin/node" --input-type=module > "$state/logs/web.log" 2>&1 <<'JS' &
 import https from 'node:https';

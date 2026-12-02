@@ -58,15 +58,7 @@ export function createBff({env=process.env, httpClient=fetch, clock=()=>Date.now
   if (upstream.protocol!=='https:' && !['127.0.0.1','localhost'].includes(upstream.hostname)) throw new Error('PRIVATE_API_OR_HTTPS_REQUIRED');
   const issuerUrl = new URL(issuer);
   if (issuerUrl.protocol!=='https:' && !(localHttp&&issuerUrl.hostname==='127.0.0.1'&&issuerUrl.protocol==='http:')) throw new Error('HTTPS_IDP_REQUIRED');
-  // Account management belongs to the configured identity provider, not the Kotlin data API.
-  let accountUrl=null;
-  if(env.WH_ACCOUNT_CONSOLE_URL){
-    const target=new URL(env.WH_ACCOUNT_CONSOLE_URL);
-    if(target.origin!==issuerUrl.origin||target.username||target.password||target.search||target.hash||
-       target.pathname!==issuerUrl.pathname.replace(/\/$/,'')+'/account/')
-      throw new Error('ACCOUNT_CONSOLE_URL_REJECTED');
-    accountUrl=target.toString();
-  }
+  const passwordActionEnabled=env.WH_KEYCLOAK_PASSWORD_ACTION==='1';
   const secure = origin.protocol==='https:';
   const cookieName = secure?'__Host-wh_session':'wh_session_dev';
   const flowName = secure?'__Host-wh_login':'wh_login_dev';
@@ -177,13 +169,20 @@ export function createBff({env=process.env, httpClient=fetch, clock=()=>Date.now
     res.setHeader('Permissions-Policy','camera=(), microphone='+(voiceEnabled&&path==='/voice-pilot'?'(self)':'()'));
     const originCheck=()=>{if(req.headers.origin!==origin.origin)throw fail(403,'ORIGIN_REJECTED');};
     if(path==='/health'&&method==='GET')return json(res,200,{status:'ok',service:'web-bff',idp_configured:true});
-    if(path==='/auth/login'&&method==='GET'){
+    if((path==='/auth/login'||path==='/auth/change-password')&&method==='GET'){
+      const changePassword=path==='/auth/change-password';
+      if(changePassword&&(!passwordActionEnabled||url.search))throw fail(404,'ACCOUNT_MANAGEMENT_UNAVAILABLE');
+      const current=changePassword?await accessSession(req):null;
       await throttle(res,'login:'+req.socket.remoteAddress,40);
       const config=await discovery(),state=rnd(),verifier=rnd(),nonce=rnd();
       const challenge=createHash('sha256').update(verifier).digest('base64url');
-      if(!await store.createFlow(hash(state),{verifier,nonce,expires:clock()+300000},clock()))throw fail(429,'LOGIN_CAPACITY_REACHED');
+      if(!await store.createFlow(hash(state),{verifier,nonce,expires:clock()+300000,...(current?{expectedSubject:current.subject,previousSession:sessionId(req)}:{})},clock()))throw fail(429,'LOGIN_CAPACITY_REACHED');
       const target=new URL(config.authorization_endpoint);
       new URLSearchParams({response_type:'code',client_id:clientId,redirect_uri:origin.origin+'/auth/callback',scope:'openid profile email',state,nonce,code_challenge:challenge,code_challenge_method:'S256'}).forEach((value,key)=>target.searchParams.set(key,value));
+      if(changePassword){
+        target.searchParams.set('kc_action','UPDATE_PASSWORD');
+        target.searchParams.set('prompt','login');
+      }
       res.writeHead(302,{'Location':target.toString(),'Set-Cookie':cookie(flowName,state,300)});return res.end();
     }
     if(path==='/auth/callback'&&method==='GET'){
@@ -194,17 +193,14 @@ export function createBff({env=process.env, httpClient=fetch, clock=()=>Date.now
       const config=await discovery();
       const token=await exchange(config,{grant_type:'authorization_code',code,redirect_uri:origin.origin+'/auth/callback',client_id:clientId,code_verifier:item.verifier});
       const claims=await verifyIdToken(token.id_token,item.nonce,config),sid=rnd(),key=hash(sid);
+      if(item.expectedSubject&&claims.sub!==item.expectedSubject)throw fail(403,'OIDC_SUBJECT_CHANGED');
       await store.createSession(key,{subject:claims.sub,nonce:item.nonce,access:token.access_token,refresh:token.refresh_token||null,expires:clock()+token.expires_in*1000,csrf:rnd(),created:clock()},clock());
+      if(item.previousSession)await store.transact(item.previousSession,clock(),()=>({}));
       res.writeHead(303,{'Location':'/','Set-Cookie':[cookie(flowName,''),cookie(cookieName,sid,28800)]});return res.end();
     }
     if(path==='/bff/session'&&method==='GET'){
       const s=await accessSession(req);
-      return json(res,200,{subject:s.subject,csrf:s.csrf,account_management:accountUrl!==null});
-    }
-    if(path==='/auth/account'&&method==='GET'){
-      await accessSession(req);
-      if(!accountUrl||url.search)throw fail(404,'ACCOUNT_MANAGEMENT_UNAVAILABLE');
-      return reply(res,303,'',{'Location':accountUrl});
+      return json(res,200,{subject:s.subject,csrf:s.csrf,account_management:passwordActionEnabled});
     }
     if(path==='/bff/logout'&&method==='POST'){
       originCheck();const s=await accessSession(req,true,true);

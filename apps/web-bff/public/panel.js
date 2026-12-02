@@ -66,7 +66,7 @@ function render(){clearInterval(state.poll);if(!state.session){renderLogin();ret
  else if(state.screen==='account')accountSettings(root);
 }
 function accountSettings(root){
- root.innerHTML=`<section class="wh-panel"><h2>امنیت حساب و تغییر رمز عبور</h2><p>رمز عبور در سرویس هویت مدیریت می‌شه و وایت‌هت اون رو دریافت یا ذخیره نمی‌کنه.</p>${state.session.account_management?'<div class="wh-actions"><a href="/auth/account" target="_blank" rel="noopener noreferrer">مدیریت حساب و تغییر رمز عبور</a></div><p class="wh-muted">در صفحهٔ امن هویت، بخش Signing in و سپس Password را باز کن. در صورت درخواست، دوباره هویت خودت رو تأیید کن. بعد از تغییر رمز، با رمز تازه دوباره وارد وایت‌هت شو.</p>':'<p class="wh-muted">مدیریت حساب در این محیط هنوز پیکربندی نشده؛ با مدیر سرویس هویت تماس بگیر.</p>'}</section>`;
+ root.innerHTML=`<section class="wh-panel"><h2>امنیت حساب و تغییر رمز عبور</h2><p>رمز عبور در سرویس هویت مدیریت می‌شه و وایت‌هت اون رو دریافت یا ذخیره نمی‌کنه.</p>${state.session.account_management?'<div class="wh-actions"><a href="/auth/change-password">تغییر رمز عبور</a></div><p class="wh-muted">در صفحهٔ امن هویت دوباره وارد شو و رمز تازه رو تعیین کن. سپس به وایت‌هت برمی‌گردی. برای اطمینان از تغییر، یک بار با رمز تازه وارد شو.</p>':'<p class="wh-muted">مدیریت حساب در این محیط هنوز پیکربندی نشده؛ با مدیر سرویس هویت تماس بگیر.</p>'}</section>`;
 }
 function overview(root){
  if(state.me.workspaces.find(w=>w.id===state.workspace)?.role==='SUPPORT'){
