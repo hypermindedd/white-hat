@@ -16,7 +16,7 @@ function fixtureToken(issuer,nonce,sub='subject-42',signing={privateKey,jwk}){
  const h=encode({alg:'RS256',typ:'JWT',kid:signing.jwk.kid}),p=encode({iss:issuer,sub,aud:'whitehat-web',iat:Math.floor(Date.now()/1000),exp:Math.floor(Date.now()/1000)+3600,nonce});
  const sig=sign('RSA-SHA256',Buffer.from(h+'.'+p),signing.privateKey).toString('base64url');return [h,p,sig].join('.');
 }
-async function fixture(){
+async function fixture({accountManagement=false}={}){
  const access=[],state={auth:null,grant:0,revoke:0,badSignature:false,offset:0,tokenStatus:0,jwksRequests:0,signing:{privateKey,jwk},keys:[jwk]};let issuer;
  const idp=http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://127.0.0.1');
@@ -58,7 +58,7 @@ async function fixture(){
  const env={WH_WEB_ORIGIN:'http://127.0.0.1:3030',WH_API_BASE:apiUrl,WH_OIDC_ISSUER:issuer,WH_OIDC_CLIENT_ID:'whitehat-web',WH_DEV_INSECURE_HTTP:'1'};
  const {server}=createBff({env,clock:()=>Date.now()+state.offset});const actualOrigin=await listen(server);
  // Callback must use the actual test listener origin; reset as the fixture's public base.
- await close(server);const ownEnv={...env,WH_WEB_ORIGIN:actualOrigin};const {server:app}=createBff({env:ownEnv,clock:()=>Date.now()+state.offset});await new Promise(resolve=>app.listen(Number(new URL(actualOrigin).port),'127.0.0.1',resolve));
+ await close(server);const ownEnv={...env,WH_WEB_ORIGIN:actualOrigin,...(accountManagement?{WH_ACCOUNT_CONSOLE_URL:issuer+'/account/'}:{})};const {server:app}=createBff({env:ownEnv,clock:()=>Date.now()+state.offset});await new Promise(resolve=>app.listen(Number(new URL(actualOrigin).port),'127.0.0.1',resolve));
  return {origin:actualOrigin,app,idp,api,access,state,ws,decision,async stop(){await Promise.all([close(app),close(api),close(idp)]);}};
 }
 async function login(f){
@@ -164,4 +164,28 @@ test('rejected refresh credentials invalidate the session permanently',async()=>
   f.state.tokenStatus=0;
   assert.equal((await fetch(f.origin+'/bff/session',{headers:{cookie:sessionCookie}})).status,401);
  }finally{await f.stop();}
+});
+
+test('account settings redirect is authenticated, optional, and cannot be overridden by request',async()=>{
+ const f=await fixture({accountManagement:true});try{
+  const path=f.origin+'/auth/account';
+  assert.equal((await fetch(path,{redirect:'manual'})).status,401);
+  const {sessionCookie}=await login(f);
+  const headers={cookie:sessionCookie};
+  const session=await (await fetch(f.origin+'/bff/session',{headers})).json();
+  assert.equal(session.account_management,true);
+  const result=await fetch(path,{headers,redirect:'manual'});
+  assert.equal(result.status,303);
+  assert.equal(result.headers.get('location'),'http://127.0.0.1:'+f.idp.address().port+'/account/');
+  assert.equal(result.headers.get('cache-control'),'no-store');
+  assert.equal((await fetch(path+'?next=https://attacker.example',{headers,redirect:'manual'})).status,404);
+ }finally{await f.stop();}
+});
+test('account console disabled by default and external console configuration rejected',async()=>{
+ const f=await fixture();try{
+  const {sessionCookie}=await login(f);const headers={cookie:sessionCookie};
+  assert.equal((await (await fetch(f.origin+'/bff/session',{headers})).json()).account_management,false);
+  assert.equal((await fetch(f.origin+'/auth/account',{headers,redirect:'manual'})).status,404);
+ }finally{await f.stop();}
+ assert.throws(()=>createBff({env:{WH_WEB_ORIGIN:'https://example.com',WH_OIDC_ISSUER:'https://id.example.com/realms/test',WH_OIDC_CLIENT_ID:'web',WH_ACCOUNT_CONSOLE_URL:'https://attacker.example/account/'}}),/ACCOUNT_CONSOLE_URL_REJECTED/);
 });

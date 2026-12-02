@@ -58,6 +58,15 @@ export function createBff({env=process.env, httpClient=fetch, clock=()=>Date.now
   if (upstream.protocol!=='https:' && !['127.0.0.1','localhost'].includes(upstream.hostname)) throw new Error('PRIVATE_API_OR_HTTPS_REQUIRED');
   const issuerUrl = new URL(issuer);
   if (issuerUrl.protocol!=='https:' && !(localHttp&&issuerUrl.hostname==='127.0.0.1'&&issuerUrl.protocol==='http:')) throw new Error('HTTPS_IDP_REQUIRED');
+  // Account management belongs to the configured identity provider, not the Kotlin data API.
+  let accountUrl=null;
+  if(env.WH_ACCOUNT_CONSOLE_URL){
+    const target=new URL(env.WH_ACCOUNT_CONSOLE_URL);
+    if(target.origin!==issuerUrl.origin||target.username||target.password||target.search||target.hash||
+       target.pathname!==issuerUrl.pathname.replace(/\/$/,'')+'/account/')
+      throw new Error('ACCOUNT_CONSOLE_URL_REJECTED');
+    accountUrl=target.toString();
+  }
   const secure = origin.protocol==='https:';
   const cookieName = secure?'__Host-wh_session':'wh_session_dev';
   const flowName = secure?'__Host-wh_login':'wh_login_dev';
@@ -190,7 +199,12 @@ export function createBff({env=process.env, httpClient=fetch, clock=()=>Date.now
     }
     if(path==='/bff/session'&&method==='GET'){
       const s=await accessSession(req);
-      return json(res,200,{subject:s.subject,csrf:s.csrf});
+      return json(res,200,{subject:s.subject,csrf:s.csrf,account_management:accountUrl!==null});
+    }
+    if(path==='/auth/account'&&method==='GET'){
+      await accessSession(req);
+      if(!accountUrl||url.search)throw fail(404,'ACCOUNT_MANAGEMENT_UNAVAILABLE');
+      return reply(res,303,'',{'Location':accountUrl});
     }
     if(path==='/bff/logout'&&method==='POST'){
       originCheck();const s=await accessSession(req,true,true);

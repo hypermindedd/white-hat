@@ -29,11 +29,12 @@ function navigation(role){
  if(role==='OWNER')items.push(['members','اعضا و نقش‌ها']);
  if(role==='OWNER'||role==='ADMIN')items.push(['usage','گزارش مصرف']);
  if(role==='OWNER'||role==='SUPPORT')items.push(['incidents','پیگیری اجراها'],['operations','شاخص‌های عملیات'],['quality','صف کیفیت']);
+ items.push(['account','تنظیمات حساب']);
  return items;
 }
 function shell(){const role=state.me.workspaces.find(w=>w.id===state.workspace)?.role;
  const workspaceOptions=state.me.workspaces.map(w=>`<option value="${safe(w.id)}" ${state.workspace===w.id?'selected':''}>${safe(w.name)} — ${safe(w.role)}</option>`).join('');
- app.innerHTML=`<div class="wh-shell"><aside class="wh-aside"><div class="wh-mark">WHITE HAT <small>SECOND MIND · KOTLIN API v1</small></div><nav class="wh-nav" aria-label="بخش‌های سامانه">${navigation(role).map(([k,v])=>`<button data-screen="${k}" aria-current="${state.screen===k?'page':'false'}">${v}</button>`).join('')}</nav><div class="wh-side-bottom">هویت: <b dir="ltr">${safe(state.me.subject)}</b><button id="logout">خروج امن</button></div></aside><main class="wh-main"><header class="wh-top"><div><h1>${safe(({overview:'نمای کلی',new:'تصمیم جدید',history:'آرشیو تصمیم‌ها',runs:'سابقهٔ تحلیل‌ها',incidents:'پنل پشتیبانی',operations:'شاخص‌های عملیات',quality:'صف کیفیت',detail:'جزئیات و اجرای تصمیم',edit:'ویرایش تصمیم',members:'اعضا و مجوزها',usage:'مصرف سازمانی'})[state.screen]||'دستیار تصمیم')}</h1><p>موتور مشترک تصمیم‌گیری · داده‌ها و مجوزها در Kotlin API</p></div><label class="wh-field">فضای کاری <select id="workspaces" class="wh-input"><option value="">یک فضا انتخاب کن</option>${workspaceOptions}</select></label></header><div id="content" aria-live="polite"></div></main></div>`;
+ app.innerHTML=`<div class="wh-shell"><aside class="wh-aside"><div class="wh-mark">WHITE HAT <small>SECOND MIND · KOTLIN API v1</small></div><nav class="wh-nav" aria-label="بخش‌های سامانه">${navigation(role).map(([k,v])=>`<button data-screen="${k}" aria-current="${state.screen===k?'page':'false'}">${v}</button>`).join('')}</nav><div class="wh-side-bottom">هویت: <b dir="ltr">${safe(state.me.subject)}</b><button id="logout">خروج امن</button></div></aside><main class="wh-main"><header class="wh-top"><div><h1>${safe(({overview:'نمای کلی',new:'تصمیم جدید',history:'آرشیو تصمیم‌ها',runs:'سابقهٔ تحلیل‌ها',incidents:'پنل پشتیبانی',operations:'شاخص‌های عملیات',quality:'صف کیفیت',detail:'جزئیات و اجرای تصمیم',edit:'ویرایش تصمیم',members:'اعضا و مجوزها',usage:'مصرف سازمانی',account:'تنظیمات حساب'})[state.screen]||'دستیار تصمیم')}</h1><p>موتور مشترک تصمیم‌گیری · داده‌ها و مجوزها در Kotlin API</p></div><label class="wh-field">فضای کاری <select id="workspaces" class="wh-input"><option value="">یک فضا انتخاب کن</option>${workspaceOptions}</select></label></header><div id="content" aria-live="polite"></div></main></div>`;
  document.querySelector('#workspaces').onchange=async e=>{
   state.workspace=e.target.value||null;
   state.selected=null;state.run=null;state.decisions=[];state.screen='overview';
@@ -62,6 +63,10 @@ function render(){clearInterval(state.poll);if(!state.session){renderLogin();ret
  else if(state.screen==='incidents')incidents(root);
  else if(state.screen==='operations')operations(root);
  else if(state.screen==='quality')quality(root);
+ else if(state.screen==='account')accountSettings(root);
+}
+function accountSettings(root){
+ root.innerHTML=`<section class="wh-panel"><h2>امنیت حساب و تغییر رمز عبور</h2><p>رمز عبور در سرویس هویت مدیریت می‌شه و وایت‌هت اون رو دریافت یا ذخیره نمی‌کنه.</p>${state.session.account_management?'<div class="wh-actions"><a href="/auth/account" target="_blank" rel="noopener noreferrer">مدیریت حساب و تغییر رمز عبور</a></div><p class="wh-muted">در صفحهٔ امن هویت، بخش Signing in و سپس Password را باز کن. در صورت درخواست، دوباره هویت خودت رو تأیید کن. بعد از تغییر رمز، با رمز تازه دوباره وارد وایت‌هت شو.</p>':'<p class="wh-muted">مدیریت حساب در این محیط هنوز پیکربندی نشده؛ با مدیر سرویس هویت تماس بگیر.</p>'}</section>`;
 }
 function overview(root){
  if(state.me.workspaces.find(w=>w.id===state.workspace)?.role==='SUPPORT'){
