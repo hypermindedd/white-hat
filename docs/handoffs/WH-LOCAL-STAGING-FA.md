@@ -70,3 +70,8 @@ bash scripts/test-local-restore.sh '<workspaceId>' '<decisionId>'
 
 
 produced by Adel Hassanpour
+
+
+## تغییر رمز حساب مالک بدون تغییر شناسه
+
+در پنل جدید، «تنظیمات حساب» → «تغییر رمز عبور» از مسیر استاندارد OIDC و اقدام UPDATE_PASSWORD در Keycloak استفاده می‌کند و به Account Console وابسته نیست. احراز هویت مجدد و بررسی شناسهٔ قبلی در callback الزامی است. پس از بازگشت، ورود با رمز تازه و ثابت ماندن نقش OWNER را عملاً بررسی کنید. رمز در Git، Drive یا لاگ ثبت نشود. مقدار اولیهٔ رمز در credentials.env ممکن است پس از تغییر دیگر معتبر نباشد. برای محیط Keycloak، WH_KEYCLOAK_PASSWORD_ACTION=1 را تنظیم کنید. اگر مرورگر خطای Not Secure دارد، ابتدا اعتماد به CA محلی همین نصب را طبق راهنمای بالا بررسی کنید. هیچ حساب جدید، بازسازی realm یا تغییر شناسهٔ مالک لازم نیست.

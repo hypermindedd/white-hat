@@ -13,10 +13,10 @@ const listen=server=>new Promise(resolve=>server.listen(0,'127.0.0.1',()=>resolv
 const close=server=>new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve()));
 const encode=data=>Buffer.from(JSON.stringify(data)).toString('base64url');
 function fixtureToken(issuer,nonce,sub='subject-42',signing={privateKey,jwk}){
- const h=encode({alg:'RS256',typ:'JWT',kid:signing.jwk.kid}),p=encode({iss:issuer,sub,aud:'whitehat-web',iat:Math.floor(Date.now()/1000),exp:Math.floor(Date.now()/1000)+3600,nonce});
+ const h=encode({alg:'RS256',typ:'JWT',kid:signing.jwk.kid}),p=encode({iss:issuer,sub,aud:'whitehat-web',iat:Math.floor(Date.now()/1000),exp:Math.floor(Date.now()/1000)+3600,nonce,given_name:'Fixture',family_name:'Owner',name:'Fixture Owner',preferred_username:'fixture-owner',email:'fixture@example.test',email_verified:false});
  const sig=sign('RSA-SHA256',Buffer.from(h+'.'+p),signing.privateKey).toString('base64url');return [h,p,sig].join('.');
 }
-async function fixture(){
+async function fixture({accountManagement=false}={}){
  const access=[],state={auth:null,grant:0,revoke:0,badSignature:false,offset:0,tokenStatus:0,jwksRequests:0,signing:{privateKey,jwk},keys:[jwk]};let issuer;
  const idp=http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://127.0.0.1');
@@ -58,7 +58,7 @@ async function fixture(){
  const env={WH_WEB_ORIGIN:'http://127.0.0.1:3030',WH_API_BASE:apiUrl,WH_OIDC_ISSUER:issuer,WH_OIDC_CLIENT_ID:'whitehat-web',WH_DEV_INSECURE_HTTP:'1'};
  const {server}=createBff({env,clock:()=>Date.now()+state.offset});const actualOrigin=await listen(server);
  // Callback must use the actual test listener origin; reset as the fixture's public base.
- await close(server);const ownEnv={...env,WH_WEB_ORIGIN:actualOrigin};const {server:app}=createBff({env:ownEnv,clock:()=>Date.now()+state.offset});await new Promise(resolve=>app.listen(Number(new URL(actualOrigin).port),'127.0.0.1',resolve));
+ await close(server);const ownEnv={...env,WH_WEB_ORIGIN:actualOrigin,...(accountManagement?{WH_KEYCLOAK_PASSWORD_ACTION:'1'}:{})};const {server:app}=createBff({env:ownEnv,clock:()=>Date.now()+state.offset});await new Promise(resolve=>app.listen(Number(new URL(actualOrigin).port),'127.0.0.1',resolve));
  return {origin:actualOrigin,app,idp,api,access,state,ws,decision,async stop(){await Promise.all([close(app),close(api),close(idp)]);}};
 }
 async function login(f){
@@ -163,5 +163,56 @@ test('rejected refresh credentials invalidate the session permanently',async()=>
   assert.equal((await fetch(f.origin+'/bff/session',{headers:{cookie:sessionCookie}})).status,401);
   f.state.tokenStatus=0;
   assert.equal((await fetch(f.origin+'/bff/session',{headers:{cookie:sessionCookie}})).status,401);
+ }finally{await f.stop();}
+});
+
+test('password action uses existing PKCE flow and requires an authenticated session',async()=>{
+ const f=await fixture({accountManagement:true});try{
+  const path=f.origin+'/auth/change-password';
+  assert.equal((await fetch(path,{redirect:'manual'})).status,401);
+  const {sessionCookie}=await login(f);
+  const headers={cookie:sessionCookie};
+  const session=await (await fetch(f.origin+'/bff/session',{headers})).json();
+  assert.equal(session.account_management,true);
+  const result=await fetch(path,{headers,redirect:'manual'});
+  assert.equal(result.status,302);
+  const location=new URL(result.headers.get('location'));
+  assert.equal(location.origin,'http://127.0.0.1:'+f.idp.address().port);
+  assert.equal(location.searchParams.get('kc_action'),'UPDATE_PASSWORD');
+  assert.equal(location.searchParams.get('prompt'),'login');
+  assert.equal(location.searchParams.get('code_challenge_method'),'S256');
+  assert.equal((await fetch(path+'?next=https://attacker.example',{headers,redirect:'manual'})).status,404);
+  const authorize=await fetch(location,{redirect:'manual'});
+  const flow=result.headers.get('set-cookie').split(';')[0];
+  const callback=await fetch(authorize.headers.get('location'),{headers:{cookie:flow+'; '+sessionCookie},redirect:'manual'});
+  assert.equal(callback.status,303);
+  assert.equal((await fetch(f.origin+'/bff/session',{headers})).status,401);
+ }finally{await f.stop();}
+});
+test('password action is disabled by default',async()=>{
+ const f=await fixture();try{
+  const {sessionCookie}=await login(f);const headers={cookie:sessionCookie};
+  assert.equal((await (await fetch(f.origin+'/bff/session',{headers})).json()).account_management,false);
+  assert.equal((await fetch(f.origin+'/auth/change-password',{headers,redirect:'manual'})).status,404);
+ }finally{await f.stop();}
+});
+
+test('profile is derived from verified identity claims and update uses same protected flow',async()=>{
+ const f=await fixture({accountManagement:true});try{
+  const path=f.origin+'/auth/update-profile';
+  assert.equal((await fetch(path,{redirect:'manual'})).status,401);
+  const {sessionCookie}=await login(f);const headers={cookie:sessionCookie};
+  const session=await (await fetch(f.origin+'/bff/session',{headers})).json();
+  assert.equal(session.profile.email,'fixture@example.test');
+  assert.equal(session.profile.email_verified,false);
+  assert.equal(session.profile.given_name,'Fixture');
+  assert.equal(session.access,undefined);
+  assert.equal(session.refresh,undefined);
+  const result=await fetch(path,{headers,redirect:'manual'});
+  assert.equal(result.status,302);
+  const action=new URL(result.headers.get('location'));
+  assert.equal(action.searchParams.get('kc_action'),'UPDATE_PROFILE');
+  assert.equal(action.searchParams.get('prompt'),'login');
+  assert.equal((await fetch(path+'?next=https://attacker.example',{headers,redirect:'manual'})).status,404);
  }finally{await f.stop();}
 });
