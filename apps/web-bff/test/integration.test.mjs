@@ -13,7 +13,7 @@ const listen=server=>new Promise(resolve=>server.listen(0,'127.0.0.1',()=>resolv
 const close=server=>new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve()));
 const encode=data=>Buffer.from(JSON.stringify(data)).toString('base64url');
 function fixtureToken(issuer,nonce,sub='subject-42',signing={privateKey,jwk}){
- const h=encode({alg:'RS256',typ:'JWT',kid:signing.jwk.kid}),p=encode({iss:issuer,sub,aud:'whitehat-web',iat:Math.floor(Date.now()/1000),exp:Math.floor(Date.now()/1000)+3600,nonce});
+ const h=encode({alg:'RS256',typ:'JWT',kid:signing.jwk.kid}),p=encode({iss:issuer,sub,aud:'whitehat-web',iat:Math.floor(Date.now()/1000),exp:Math.floor(Date.now()/1000)+3600,nonce,given_name:'Fixture',family_name:'Owner',name:'Fixture Owner',preferred_username:'fixture-owner',email:'fixture@example.test',email_verified:false});
  const sig=sign('RSA-SHA256',Buffer.from(h+'.'+p),signing.privateKey).toString('base64url');return [h,p,sig].join('.');
 }
 async function fixture({accountManagement=false}={}){
@@ -194,5 +194,25 @@ test('password action is disabled by default',async()=>{
   const {sessionCookie}=await login(f);const headers={cookie:sessionCookie};
   assert.equal((await (await fetch(f.origin+'/bff/session',{headers})).json()).account_management,false);
   assert.equal((await fetch(f.origin+'/auth/change-password',{headers,redirect:'manual'})).status,404);
+ }finally{await f.stop();}
+});
+
+test('profile is derived from verified identity claims and update uses same protected flow',async()=>{
+ const f=await fixture({accountManagement:true});try{
+  const path=f.origin+'/auth/update-profile';
+  assert.equal((await fetch(path,{redirect:'manual'})).status,401);
+  const {sessionCookie}=await login(f);const headers={cookie:sessionCookie};
+  const session=await (await fetch(f.origin+'/bff/session',{headers})).json();
+  assert.equal(session.profile.email,'fixture@example.test');
+  assert.equal(session.profile.email_verified,false);
+  assert.equal(session.profile.given_name,'Fixture');
+  assert.equal(session.access,undefined);
+  assert.equal(session.refresh,undefined);
+  const result=await fetch(path,{headers,redirect:'manual'});
+  assert.equal(result.status,302);
+  const action=new URL(result.headers.get('location'));
+  assert.equal(action.searchParams.get('kc_action'),'UPDATE_PROFILE');
+  assert.equal(action.searchParams.get('prompt'),'login');
+  assert.equal((await fetch(path+'?next=https://attacker.example',{headers,redirect:'manual'})).status,404);
  }finally{await f.stop();}
 });

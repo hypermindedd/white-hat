@@ -12,11 +12,11 @@
     },
     {
       "path": "apps/web-bff/public/panel.js",
-      "sha256": "fc71091ecf281e037fde54aef66e5417b4a6bae55fce9e540a1c8bce8649bd90"
+      "sha256": "437ab26f2e2de9a404db94d587ce611b6ff23bcb9575590cc573e9d65eff3e9f"
     },
     {
       "path": "apps/web-bff/public/panel.css",
-      "sha256": "152f2ea22d1d9aa462b21607de0dc85afe9a55ec821c93ee644270d66a3bf891"
+      "sha256": "8d7b253911381d96554a85a39dc5f00606ef254fa8b4c6e7e8fb4dac28fbdb43"
     },
     {
       "path": "apps/second-mind/public/style.css",
@@ -28,7 +28,7 @@
     },
     {
       "path": "apps/web-bff/server.mjs",
-      "sha256": "a87a28368c0e0ca90e34213440814e0c1d01bce6bda9aea3491ac54eafced588"
+      "sha256": "54756131cc6c4fa97dca8081045020f940766027a2558697513dc5d725be2a95"
     }
   ],
   "bff_voice_pilot_update": "Opt-in voice pilot routes, assets and explicit confirmation. The six checked paths remain required."
