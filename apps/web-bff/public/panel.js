@@ -29,12 +29,12 @@ function navigation(role){
  if(role==='OWNER')items.push(['members','اعضا و نقش‌ها']);
  if(role==='OWNER'||role==='ADMIN')items.push(['usage','گزارش مصرف']);
  if(role==='OWNER'||role==='SUPPORT')items.push(['incidents','پیگیری اجراها'],['operations','شاخص‌های عملیات'],['quality','صف کیفیت']);
- items.push(['account','تنظیمات حساب']);
+ items.push(['account','پروفایل و امنیت'],['guide','راهنمای وایت‌هت']);
  return items;
 }
 function shell(){const role=state.me.workspaces.find(w=>w.id===state.workspace)?.role;
  const workspaceOptions=state.me.workspaces.map(w=>`<option value="${safe(w.id)}" ${state.workspace===w.id?'selected':''}>${safe(w.name)} — ${safe(w.role)}</option>`).join('');
- app.innerHTML=`<div class="wh-shell"><aside class="wh-aside"><div class="wh-mark">WHITE HAT <small>SECOND MIND · KOTLIN API v1</small></div><nav class="wh-nav" aria-label="بخش‌های سامانه">${navigation(role).map(([k,v])=>`<button data-screen="${k}" aria-current="${state.screen===k?'page':'false'}">${v}</button>`).join('')}</nav><div class="wh-side-bottom">هویت: <b dir="ltr">${safe(state.me.subject)}</b><button id="logout">خروج امن</button></div></aside><main class="wh-main"><header class="wh-top"><div><h1>${safe(({overview:'نمای کلی',new:'تصمیم جدید',history:'آرشیو تصمیم‌ها',runs:'سابقهٔ تحلیل‌ها',incidents:'پنل پشتیبانی',operations:'شاخص‌های عملیات',quality:'صف کیفیت',detail:'جزئیات و اجرای تصمیم',edit:'ویرایش تصمیم',members:'اعضا و مجوزها',usage:'مصرف سازمانی',account:'تنظیمات حساب'})[state.screen]||'دستیار تصمیم')}</h1><p>موتور مشترک تصمیم‌گیری · داده‌ها و مجوزها در Kotlin API</p></div><label class="wh-field">فضای کاری <select id="workspaces" class="wh-input"><option value="">یک فضا انتخاب کن</option>${workspaceOptions}</select></label></header><div id="content" aria-live="polite"></div></main></div>`;
+ app.innerHTML=`<div class="wh-shell"><aside class="wh-aside"><div class="wh-mark">WHITE HAT <small>SECOND MIND · KOTLIN API v1</small></div><nav class="wh-nav" aria-label="بخش‌های سامانه">${navigation(role).map(([k,v])=>`<button data-screen="${k}" aria-current="${state.screen===k?'page':'false'}">${v}</button>`).join('')}</nav><div class="wh-side-bottom">هویت: <b dir="ltr">${safe(state.me.subject)}</b><button id="logout">خروج امن</button></div></aside><main class="wh-main"><header class="wh-top"><div><h1>${safe(({overview:'نمای کلی',new:'تصمیم جدید',history:'آرشیو تصمیم‌ها',runs:'سابقهٔ تحلیل‌ها',incidents:'پنل پشتیبانی',operations:'شاخص‌های عملیات',quality:'صف کیفیت',detail:'جزئیات و اجرای تصمیم',edit:'ویرایش تصمیم',members:'اعضا و مجوزها',usage:'مصرف سازمانی',account:'پروفایل و امنیت',guide:'راهنمای وایت‌هت'})[state.screen]||'دستیار تصمیم')}</h1><p>موتور مشترک تصمیم‌گیری · داده‌ها و مجوزها در Kotlin API</p></div><label class="wh-field">فضای کاری <select id="workspaces" class="wh-input"><option value="">یک فضا انتخاب کن</option>${workspaceOptions}</select></label></header><div id="content" aria-live="polite"></div></main></div>`;
  document.querySelector('#workspaces').onchange=async e=>{
   state.workspace=e.target.value||null;
   state.selected=null;state.run=null;state.decisions=[];state.screen='overview';
@@ -64,9 +64,282 @@ function render(){clearInterval(state.poll);if(!state.session){renderLogin();ret
  else if(state.screen==='operations')operations(root);
  else if(state.screen==='quality')quality(root);
  else if(state.screen==='account')accountSettings(root);
+ else if(state.screen==='guide')productGuide(root);
+ if(state.screen!=='guide'&&state.screen!=='account')bindGuide(root,state.screen);
+}
+const fieldGuide={
+ "overview": [
+  [
+   "فضای کاری (Workspace)",
+   "محیط جداگانهٔ تصمیم‌ها، اعضا، مجوز و مصرف. برای هر تیم یا پروژه مستقل می‌توان فضا ساخت."
+  ],
+  [
+   "نام فضای جدید",
+   "نام قابل تشخیص برای فضای جدید؛ ساخت فضا به معنی دعوت اعضا نیست."
+  ],
+  [
+   "تصمیم‌های من",
+   "شمار تصمیم‌های قابل مشاهده در فضای انتخاب‌شده."
+  ]
+ ],
+ "new": [
+  [
+   "عنوان",
+   "نام کوتاه و قابل جست‌وجو، حداکثر ۱۲۰ نویسه."
+  ],
+  [
+   "موضوع تصمیم",
+   "تصمیم یا گزینه‌هایی که واقعاً بررسی می‌کنی؛ حداکثر ۱۶۰۰۰ نویسه."
+  ],
+  [
+   "هدف",
+   "نتیجهٔ مورد انتظار و معیار موفقیت؛ در Compare الزامی است."
+  ],
+  [
+   "زمینه",
+   "بودجه، محدودیت زمانی، منابع، ذی‌نفعان و شرایط."
+  ],
+  [
+   "یادداشت منابع",
+   "شواهد، داده‌ها و منشأ آنها؛ یادداشت به معنی تأیید مستقل منبع نیست."
+  ],
+  [
+   "Mode",
+   "زاویهٔ تحلیل از هفت حالت. ثبت تصمیم به‌تنهایی تحلیل AI اجرا نمی‌کند."
+  ]
+ ],
+ "history": [
+  [
+   "تصمیم‌ها",
+   "آرشیو موارد قابل مشاهده در فضای انتخاب‌شده."
+  ],
+  [
+   "نسخه / Revision",
+   "شمارهٔ نسخهٔ تصمیم؛ از بازنویسی ناخواسته تغییر همزمان جلوگیری می‌کند."
+  ]
+ ],
+ "detail": [
+  [
+   "ویرایش",
+   "اصلاح تصمیم با کنترل نسخه."
+  ],
+  [
+   "اجرای تحلیل",
+   "ارسال یک اجرای جدید برای نسخهٔ مشخص تصمیم؛ ممکن است هزینه داشته باشد."
+  ],
+  [
+   "وضعیت اجرا",
+   "صف، اجرا، موفق، شکست، لغو یا نیازمند تطبیق؛ موفقیت اجرا برابر صحت حکم نیست."
+  ],
+  [
+   "توکن ورودی و خروجی",
+   "واحدهای پردازش متن مدل؛ نامشخص به معنی صفر نیست."
+  ],
+  [
+   "نتیجه",
+   "خروجی ساختاریافته؛ حکم، شواهد و اقدام باید انسانی بررسی شوند."
+  ],
+  [
+   "درخواست لغو",
+   "درخواست توقف؛ تضمین بازگشت هزینه نیست."
+  ],
+  [
+   "به‌روزرسانی",
+   "خواندن وضعیت همان اجرا بدون ایجاد اجرای تازه."
+  ],
+  [
+   "امتیاز داوطلبانه",
+   "۱ تا ۵ برای بازبینی کیفیت؛ قابل پس گرفتن."
+  ]
+ ],
+ "runs": [
+  [
+   "شناسه اجرا",
+   "شناسه یکتای اجرای تحلیل برای پیگیری و تطبیق هزینه."
+  ],
+  [
+   "۱۰۰ اجرای اخیر",
+   "بازیابی تاریخچه اجراهای خود کاربر در فضای جاری."
+  ]
+ ],
+ "members": [
+  [
+   "Subject در IdP",
+   "شناسه پایدار هویت؛ ایمیل یا نام نمایشی نیست. ابتدا حساب باید در سرویس هویت وجود داشته باشد."
+  ],
+  [
+   "MEMBER",
+   "عضو عادی برای کار روی تصمیم‌ها در حدود مجوز."
+  ],
+  [
+   "ADMIN",
+   "مدیر فضای کاری با اختیارات مجاز گزارش و مدیریت طبق API."
+  ],
+  [
+   "SUPPORT",
+   "پشتیبان محدود؛ به طور پیش‌فرض متن تصمیم و گزارش مالی را نمی‌بیند."
+  ],
+  [
+   "OWNER",
+   "مالک فضای کاری؛ نقش مالک از این فرم قابل واگذاری نیست."
+  ],
+  [
+   "عضویت فعال",
+   "فعال یا غیرفعال‌کردن عضویت فضای کاری، نه حذف حساب."
+  ],
+  [
+   "نام نقش پشتیبان",
+   "عنوان نقش سفارشی؛ مجوزها جدا انتخاب می‌شوند."
+  ],
+  [
+   "پیگیری اجراها",
+   "بازبینی رخداد و ثبت وضعیت پیگیری."
+  ],
+  [
+   "شاخص‌های عملیات",
+   "دیدن شاخص‌های تجمیعی عملکرد."
+  ],
+  [
+   "بازبینی کیفیت",
+   "دیدن و علامت‌گذاری امتیازها در صف کیفیت."
+  ],
+  [
+   "نقش پشتیبان",
+   "انتساب نقش سفارشی به پشتیبان؛ بدون نقش سفارشی به معنی دسترسی نامحدود نیست."
+  ]
+ ],
+ "usage": [
+  [
+   "اجراها و توکن‌ها",
+   "حجم مصرف ثبت‌شده، نه مبلغ قطعی صورتحساب."
+  ],
+  [
+   "اجراهای نامطمئن",
+   "مواردی که نتیجه یا مصرف نیازمند بررسی است."
+  ],
+  [
+   "پوشش رسید",
+   "تعداد اجراهای دارای هزینه مستند در برابر کل اجراها."
+  ],
+  [
+   "جمع USD",
+   "جمع هزینه مستند؛ هزینه نامعلوم صفر فرض نمی‌شود."
+  ],
+  [
+   "شناسه اجرا",
+   "UUID همان اجرا، از تاریخچه یا صف رخداد."
+  ],
+  [
+   "هزینه به میلیونیم دلار",
+   "۱ دلار = ۱۰۰۰۰۰۰ واحد؛ ۰٫۰۱ دلار = ۱۰۰۰۰. مبلغ باید از رسید واقعی بیاید."
+  ],
+  [
+   "شناسه رسید",
+   "مرجع غیرمحرمانه سند هزینه؛ نه کلید API یا اطلاعات پرداخت."
+  ],
+  [
+   "مبلغ فعلی و اصلاح‌شده",
+   "اصلاح مستند با تطبیق مقدار قبلی؛ نه تغییر دلخواه مصرف."
+  ],
+  [
+   "توقف / ازسرگیری تحلیل",
+   "کنترل ثبت تحلیل جدید در فضای جاری؛ حذف داده یا توقف کل سیستم نیست."
+  ]
+ ],
+ "incidents": [
+  [
+   "صف اجراهای نامطمئن",
+   "موارد نیازمند بررسی اپراتور؛ تکرار خودکار ممکن است هزینه مضاعف ایجاد کند."
+  ],
+  [
+   "نیاز به پیگیری",
+   "ثبت وضعیت عملیاتی برای بررسی بعدی."
+  ],
+  [
+   "ثبت بررسی رسید",
+   "علامت‌گذاری بررسی؛ به معنی تأیید مبلغ یا موفق شدن تحلیل نیست."
+  ]
+ ],
+ "operations": [
+  [
+   "اجرا / ناموفق / نامطمئن",
+   "شمار اجراها و دسته‌های خطا در ۳۰ روز اخیر."
+  ],
+  [
+   "نمونه‌های تکمیل‌شده",
+   "تعداد نمونه‌های دارای اندازه‌گیری زمان."
+  ],
+  [
+   "P95 سرتاسری",
+   "زمانی که ۹۵٪ نمونه‌های اندازه‌گیری‌شده در آن یا کمتر تکمیل شده‌اند؛ واحد میلی‌ثانیه."
+  ]
+ ],
+ "quality": [
+  [
+   "امتیاز داوطلبانه",
+   "امتیاز کاربر از ۱ تا ۵؛ به تنهایی معیار صحت تحلیلی نیست."
+  ],
+  [
+   "علامت‌گذاری بررسی",
+   "ثبت اینکه اپراتور امتیاز را دیده؛ نه اصلاح خودکار موتور."
+  ],
+  [
+   "فعال / توقف دریافت امتیاز",
+   "کنترل جمع‌آوری بازخورد داوطلبانه."
+  ],
+  [
+   "نگهداری امتیاز",
+   "دوره نگهداری ۱ تا ۳۶۵ روز؛ ثبت دوره به معنی اجرای حذف نیست."
+  ],
+  [
+   "حذف امتیازهای منقضی",
+   "اجرای حذف بازخوردهای منقضی‌شده طبق دوره تنظیم‌شده."
+  ]
+ ],
+ "account": [
+  [
+   "نام و نام خانوادگی",
+   "از ادعاهای امضاشده سرویس هویت؛ قابل تغییر از جریان هویت، در صورت مجاز بودن."
+  ],
+  [
+   "نام کاربری / ایمیل",
+   "شناسه ورود و نشانی تماس. تأیید ایمیل فقط طبق داده IdP نمایش داده می‌شود."
+  ],
+  [
+   "Subject",
+   "شناسه پایدار حساب؛ قابل ویرایش نیست."
+  ],
+  [
+   "عضویت‌ها",
+   "نقش‌های واقعی دریافت‌شده از API، نه نقش انتخابی کاربر."
+  ],
+  [
+   "تغییر رمز",
+   "احراز هویت مجدد و تعیین رمز در Keycloak؛ هیچ رمز در White Hat ذخیره نمی‌شود."
+  ]
+ ]
+};
+const modeGuide=[["Challenge It — چالش","انتخاب ترکیب فشار تحلیلی برای بررسی تصمیم."],["Kill My Idea — آزمون بقای ایده","آزمون فرضی که اگر غلط باشد ایده را رد می‌کند."],["Blind Spots — نقاط کور","کشف عوامل مهمی که نادیده گرفته شده‌اند."],["Pre-Mortem — پیش‌مرگ","فرض شکست و بررسی سازوکارهای احتمالی آن."],["Reality Check — واقعیت‌سنجی","فاصله میان نیت و پیامد محتمل با شواهد موجود."],["Compare — مقایسه","سنجش گزینه‌ها نسبت به هدف، محدودیت و هزینه فرصت."],["Devil’s Advocate — مخالف منصف","ساخت قوی‌ترین استدلال مخالف بدون جعل ضعف."]];
+const stageGuide=[["S0","قرارداد محصول و منابع؛ مبنا ثبت شده."],["S1","هسته Kotlin؛ پذیرش مهندسی."],["S2","وب و احراز هویت؛ پذیرش مرجع با داده ساختگی."],["S3","کیفیت واقعی تحلیل؛ ابزار آماده، پذیرش مستقل باز."],["S4","کلاینت‌های نصب‌شدنی؛ آزمون دستگاه واقعی باز."],["S5","پایلوت خصوصی؛ پذیرش کاربران واقعی باز."],["S6","مذاکره زنده؛ ورودی صوت و تأیید متن در کد، صوت دوطرفه باز."],["S7","عرضه محدود؛ قیمت، پرداخت و اعتبارسنجی باز."],["S8","تولید و رشد؛ برنامه‌ریزی‌شده."]];
+const guideTitles={overview:'داشبورد',new:'ثبت تصمیم',history:'آرشیو',detail:'تحلیل',runs:'اجراهای من',members:'اعضا و نقش‌ها',usage:'مصرف و هزینه',incidents:'پشتیبانی',operations:'عملیات',quality:'کیفیت',account:'پروفایل'};
+const guideRows=items=>'<dl class="wh-guide-list">'+items.map(([name,description])=>'<dt>'+safe(name)+'</dt><dd>'+safe(description)+'</dd>').join('')+'</dl>';
+function bindGuide(root,screen){
+ const items=fieldGuide[screen==='edit'?'new':screen];if(!items)return;
+ const details=document.createElement('details');details.className='wh-panel wh-context-guide';
+ details.innerHTML='<summary>راهنمای فیلدها و دکمه‌های این صفحه</summary>'+guideRows(items);
+ // Keep the help separate from asynchronous content that replaces the root.
+ root.before(details);
+}
+function productGuide(root){
+ root.innerHTML='<section class="wh-panel"><h2>چشم‌انداز White Hat / Second Mind</h2><p>محصول مستقل افزایش کیفیت تصمیم پیش از تعهد زمان، سرمایه، اعتبار و منابع انسانی. حقیقت پیش از رضایت؛ شواهد پیش از حکم؛ تصمیم نهایی با انسان.</p><p>ورودی تصمیم ← هدف و محدودیت ← شواهد و فرض‌ها ← فشار تحلیلی ← حکم مستدل ← اقدام بعدی.</p><p>اطمینان، میزان اتکا به حکم فعلی است؛ احتمال موفقیت آینده نیست.</p></section><section class="wh-panel"><h2>هفت زاویه تحلیل</h2>'+guideRows(modeGuide)+'</section><section class="wh-panel"><h2>نقشه راه محصول (مبنای سند ۱ دسامبر ۲۰۲۶)</h2>'+guideRows(stageGuide)+'<p class="wh-muted">عرضه تجاری، قیمت، صوت دوطرفه و پذیرش واقعی هنوز قطعی نیستند.</p></section>'+Object.entries(fieldGuide).map(([key,items])=>'<details class="wh-panel"><summary>'+safe(guideTitles[key])+'</summary>'+guideRows(items)+'</details>').join('');
 }
 function accountSettings(root){
- root.innerHTML=`<section class="wh-panel"><h2>امنیت حساب و تغییر رمز عبور</h2><p>رمز عبور در سرویس هویت مدیریت می‌شه و وایت‌هت اون رو دریافت یا ذخیره نمی‌کنه.</p>${state.session.account_management?'<div class="wh-actions"><a href="/auth/change-password">تغییر رمز عبور</a></div><p class="wh-muted">در صفحهٔ امن هویت دوباره وارد شو و رمز تازه رو تعیین کن. سپس به وایت‌هت برمی‌گردی. برای اطمینان از تغییر، یک بار با رمز تازه وارد شو.</p>':'<p class="wh-muted">مدیریت حساب در این محیط هنوز پیکربندی نشده؛ با مدیر سرویس هویت تماس بگیر.</p>'}</section>`;
+ const profile=state.session.profile||{};
+ const val=v=>safe(v||'ثبت نشده / ورود مجدد لازم است');
+ const verified=profile.email_verified===true?'تأیید شده':profile.email_verified===false?'تأیید نشده':'نامشخص';
+ const memberships=state.me.workspaces||[];
+ root.innerHTML=`<section class="wh-panel"><h2>پروفایل شخصی</h2><dl class="wh-guide-list"><dt>نام</dt><dd>${val(profile.given_name)}</dd><dt>نام خانوادگی</dt><dd>${val(profile.family_name)}</dd><dt>نام نمایشی</dt><dd>${val(profile.name)}</dd><dt>نام کاربری</dt><dd><bdi>${val(profile.preferred_username)}</bdi></dd><dt>ایمیل</dt><dd><bdi>${val(profile.email)}</bdi> · ${verified}</dd><dt>شناسه ثابت حساب (Subject)</dt><dd><bdi>${safe(state.me.subject)}</bdi></dd></dl>${state.session.account_management?'<div class="wh-actions"><a href="/auth/update-profile">ویرایش اطلاعات هویتی</a></div>':'<p class="wh-muted">ویرایش هویت در این محیط فعال نیست.</p>'}<p class="wh-muted">ویرایش در سرویس هویت و طبق سیاست همان محیط انجام می‌شود. نقش و شناسه مالک در این فرم قابل تغییر نیست.</p></section><section class="wh-panel"><h2>فضاهای کاری و نقش‌های من</h2>${memberships.length?guideRows(memberships.map(w=>[w.name,w.role])):'<p>عضویتی ثبت نشده.</p>'}</section><section class="wh-panel"><h2>امنیت حساب</h2>${state.session.account_management?'<div class="wh-actions"><a href="/auth/change-password">تغییر رمز عبور</a></div><p>پس از احراز هویت مجدد، رمز را در سرویس هویت تعیین کن.</p>':'<p>تغییر رمز در این محیط فعال نیست.</p>'}<p class="wh-muted">رمز و توکن‌ها در این صفحه نمایش داده نمی‌شوند. مدیریت همه دستگاه‌ها و احراز هویت دومرحله‌ای هنوز در این پنل پیاده‌سازی نشده‌اند.</p><div class="wh-actions"><button id="profile-logout">خروج امن</button></div></section>`;
+ root.querySelector('#profile-logout').onclick=()=>document.querySelector('#logout').click();
 }
 function overview(root){
  if(state.me.workspaces.find(w=>w.id===state.workspace)?.role==='SUPPORT'){
